@@ -1,0 +1,67 @@
+name: twitter-lab
+
+services:
+  user-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: users
+      POSTGRES_USER: users_app
+      POSTGRES_PASSWORD: ${USER_DB_PASSWORD:-users_lab_password}
+    volumes:
+      - user-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  message-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: messages
+      POSTGRES_USER: messages_app
+      POSTGRES_PASSWORD: ${MESSAGE_DB_PASSWORD:-messages_lab_password}
+    volumes:
+      - message-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  user-service:
+    build:
+      context: .
+      args:
+        SERVICE: user-service
+    environment:
+      DB_HOST: user-db
+      DB_PASSWORD: ${USER_DB_PASSWORD:-users_lab_password}
+      JWT_SECRET: ${JWT_SECRET:-twitter-lab-local-signing-key-change-me}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin12345}
+    ports:
+      - "127.0.0.1:${USER_SERVICE_PORT:-19000}:9000"
+    depends_on:
+      user-db:
+        condition: service_healthy
+
+  message-service:
+    build:
+      context: .
+      args:
+        SERVICE: message-service
+    environment:
+      DB_HOST: message-db
+      DB_PASSWORD: ${MESSAGE_DB_PASSWORD:-messages_lab_password}
+      JWT_SECRET: ${JWT_SECRET:-twitter-lab-local-signing-key-change-me}
+      USER_SERVICE_URL: http://user-service:9000
+    ports:
+      - "127.0.0.1:${MESSAGE_SERVICE_PORT:-19001}:9001"
+    depends_on:
+      message-db:
+        condition: service_healthy
+
+volumes:
+  user-data:
+  message-data:
